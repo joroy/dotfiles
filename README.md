@@ -16,6 +16,12 @@ chezmoi init --apply --ssh joroy
 
 * GnomeTweaks (Revert Caps/Ctrl)
 
+```sh
+  chsh -s $(which zsh)
+```
+* Logout/Login
+
+
 ## MacOS
 
 ```sh
