@@ -1,0 +1,9 @@
+{{- $data := .chezmoi.stdin | trimPrefix "\ufeff" | fromJsonc -}}
+{{- $json := $data | toJson -}}
+{{- $credentialKey := `(?i)"[^"\\]*(?:token|password|passphrase|secret|authorization|api[_-]?key|private[_-]?key|access[_-]?key|credentials?|cookies?)":` -}}
+{{- $credentialURL := `(?i)(?:https?|socks5h?)://[^/"\s]+:[^/"\s]+@` -}}
+{{- if or (regexMatch $credentialKey $json) (regexMatch $credentialURL $json) -}}
+    sensitive
+{{- else -}}
+    {{- kindOf $data -}}
+{{- end -}}

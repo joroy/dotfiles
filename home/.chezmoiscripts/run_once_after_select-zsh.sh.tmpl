@@ -1,0 +1,40 @@
+#!/bin/bash
+set -euo pipefail
+
+profile_dir={{ .chezmoi.destDir | shellQuote }}
+user=$(id -un)
+
+{{ if eq .chezmoi.os "darwin" -}}
+current_shell=$(dscl . -read "/Users/$user" UserShell | awk '{print $2}')
+{{ else -}}
+current_shell=$(getent passwd "$user" | cut -d: -f7)
+{{ end -}}
+
+if [[ "$current_shell" == */zsh && -x "$current_shell" ]]; then
+    exit 0
+fi
+
+if [[ ! -f "$profile_dir/.zshrc" || ! -f "$profile_dir/.oh-my-zsh/oh-my-zsh.sh" ]]; then
+    printf 'La configuration Zsh et Oh My Zsh doit être en place.\n' >&2
+    exit 1
+fi
+
+zsh_path=''
+while read -r candidate _; do
+    if [[ "$candidate" == /*/zsh && -x "$candidate" ]]; then
+        zsh_path=$candidate
+        break
+    fi
+done </etc/shells
+
+if [[ -z "$zsh_path" ]]; then
+    printf 'Aucun exécutable Zsh trouvé dans /etc/shells.\n' >&2
+    exit 1
+fi
+
+{{ if eq .chezmoi.os "darwin" -}}
+chsh -s "$zsh_path"
+{{ else -}}
+sudo chsh -s "$zsh_path" "$user"
+{{ end -}}
+printf 'Zsh sera ton shell de connexion lors de ta prochaine session.\n'

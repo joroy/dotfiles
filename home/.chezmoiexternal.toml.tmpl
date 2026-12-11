@@ -1,7 +1,8 @@
+{{ if eq .chezmoi.os "linux" "darwin" -}}
 [".oh-my-zsh"]
     type = "archive"
     url = "https://github.com/ohmyzsh/ohmyzsh/archive/master.tar.gz"
-    exact = true
+    exact = {{ eq .chezmoi.os "linux" }}
     stripComponents = 1
     refreshPeriod = "168h"
 [".oh-my-zsh/custom/plugins/zsh-syntax-highlighting"]
@@ -16,7 +17,8 @@
     exact = true
     stripComponents = 1
     refreshPeriod = "168h"
-{{- if eq .osid "linux-ubuntu" }}
+{{ end -}}
+{{ if and (eq .chezmoi.os "linux") (eq .osid "linux-ubuntu") -}}
 {{- $ezaVersionTag := (gitHubLatestRelease "eza-community/eza").TagName }}
 [".local/bin/eza"]
     type = "archive-file"

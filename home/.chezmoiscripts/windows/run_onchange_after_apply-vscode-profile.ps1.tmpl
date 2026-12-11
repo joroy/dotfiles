@@ -1,0 +1,32 @@
+$ErrorActionPreference = 'Stop'
+
+$code = (Get-Command code.cmd -CommandType Application -ErrorAction SilentlyContinue).Source
+if (-not $code) {
+    # The first apply can install VS Code before this session sees the new PATH.
+    $programDirs = @("$env:LOCALAPPDATA/Programs", $env:ProgramFiles, ${env:ProgramFiles(x86)})
+    foreach ($dir in $programDirs) {
+        if ($dir) {
+            $candidate = Join-Path $dir 'Microsoft VS Code/bin/code.cmd'
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+                $code = $candidate
+                break
+            }
+        }
+    }
+}
+if (-not $code) {
+    throw 'VS Code CLI unavailable. Install VS Code or reopen PowerShell to refresh PATH.'
+}
+
+$extensions = @(
+{{- range .vscode.extensions }}
+    '{{ . }}'
+{{- end }}
+)
+
+foreach ($extension in $extensions) {
+    & $code --force --install-extension $extension
+    if ($LASTEXITCODE -ne 0) {
+        throw "VS Code could not install ${extension} (exit code $LASTEXITCODE)."
+    }
+}

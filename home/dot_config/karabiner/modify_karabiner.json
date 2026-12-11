@@ -1,0 +1,40 @@
+{{- /* chezmoi:modify-template */ -}}
+{{- $input := .chezmoi.stdin | trimPrefix "\ufeff" | trim | default "{}" -}}
+{{- $config := $input | fromJsonc -}}
+{{- $document := $input | parseJsonc -}}
+{{- $profiles := get $config "profiles" -}}
+{{- if not $profiles -}}
+    {{- $profiles = list (dict "name" "Default profile" "selected" true) -}}
+    {{- $document = $document | addValueAtPathJsonc "/profiles" $profiles -}}
+{{- end -}}
+{{- $keys := list "caps_lock" "left_control" -}}
+{{- $swap := list
+    (dict "from" (dict "key_code" "caps_lock") "to" (list (dict "key_code" "left_control")))
+    (dict "from" (dict "key_code" "left_control") "to" (list (dict "key_code" "caps_lock"))) -}}
+{{- range $profileIndex, $profile := $profiles -}}
+    {{- $profilePath := printf "/profiles/%d" $profileIndex -}}
+    {{- $current := get $profile "simple_modifications" | default (list) -}}
+    {{- $updated := list -}}
+    {{- range $current -}}
+        {{- if not (has (dig "from" "key_code" "" .) $keys) -}}
+            {{- $updated = append $updated . -}}
+        {{- end -}}
+    {{- end -}}
+    {{- $updated = concat $updated $swap -}}
+    {{- if not (deepEqual $current $updated) -}}
+        {{- $document = $document | addValueAtPathJsonc (printf "%s/simple_modifications" $profilePath) $updated -}}
+    {{- end -}}
+    {{- range $deviceIndex, $device := get $profile "devices" | default (list) -}}
+        {{- $current = get $device "simple_modifications" | default (list) -}}
+        {{- $updated = list -}}
+        {{- range $current -}}
+            {{- if not (has (dig "from" "key_code" "" .) $keys) -}}
+                {{- $updated = append $updated . -}}
+            {{- end -}}
+        {{- end -}}
+        {{- if lt (len $updated) (len $current) -}}
+            {{- $document = $document | addValueAtPathJsonc (printf "%s/devices/%d/simple_modifications" $profilePath $deviceIndex) $updated -}}
+        {{- end -}}
+    {{- end -}}
+{{- end -}}
+{{- $document | formatJsonc }}

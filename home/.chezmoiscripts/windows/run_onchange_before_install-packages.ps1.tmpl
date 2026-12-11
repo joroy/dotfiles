@@ -1,0 +1,26 @@
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+
+$packages = @(
+    'GitHub.cli'
+    'BurntSushi.ripgrep.MSVC'
+    'sharkdp.fd'
+    'sharkdp.bat'
+    'junegunn.fzf'
+    'jqlang.jq'
+    'eza-community.eza'
+{{- if not .headless }}
+    'Microsoft.WindowsTerminal'
+    'Microsoft.VisualStudioCode'
+{{- end }}
+)
+
+$winget = (Get-Command winget.exe -CommandType Application).Source
+$alreadyInstalled = 0x8A150061
+
+foreach ($package in $packages) {
+    & $winget install --id $package --exact --source winget --no-upgrade --silent --disable-interactivity --accept-package-agreements --accept-source-agreements
+    if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne $alreadyInstalled) {
+        throw "WinGet could not install ${package} (exit code $LASTEXITCODE)."
+    }
+}

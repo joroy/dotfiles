@@ -1,0 +1,7 @@
+{{- $shared := include "../vscode/settings.json" | trimPrefix "\ufeff" | fromJsonc -}}
+{{- $local := .chezmoi.stdin | trimPrefix "\ufeff" | trim | default "{}" | parseJsonc -}}
+{{- range $key, $value := $shared -}}
+    {{- $path := printf "/%s" ($key | replace "~" "~0" | replace "/" "~1") -}}
+    {{- $local = $local | addValueAtPathJsonc $path $value -}}
+{{- end -}}
+{{- $local | formatJsonc }}

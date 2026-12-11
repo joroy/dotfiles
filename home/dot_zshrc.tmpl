@@ -1,20 +1,25 @@
-#######################
+{{ if eq .chezmoi.os "darwin" -}}
+if ! command -v brew >/dev/null; then
+    for brew_bin in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+        if [[ -x "$brew_bin" ]]; then
+            eval "$("$brew_bin" shellenv zsh)"
+            break
+        fi
+    done
+    unset brew_bin
+fi
 
-# If you come from bash you might have to change your $PATH.
-{{- $paths := list }}
-{{- $homeDir := .chezmoi.homeDir }}
-{{- range $_, $relPath := list "bin" "go/bin" ".cargo/bin" ".local/bin" }}
-{{    $path := joinPath $homeDir $relPath }}
-{{-   if stat $path }}
-{{-     $paths = mustAppend $paths $path }}
-{{-   end }}
-{{- end }}
-{{- if $paths }}
-export PATH={{ toStrings $paths | join ":" }}:$PATH
-{{- end }}
+{{ end -}}
+typeset -U path
+path=("$HOME/bin" "$HOME/go/bin" "$HOME/.cargo/bin" "$HOME/.local/bin" "${path[@]}")
+{{ if eq .chezmoi.os "linux" -}}
+if [[ -d /snap/bin ]]; then
+    path+=(/snap/bin)
+fi
+{{ end }}
 
 # Path to your oh-my-zsh configuration.
-ZSH=$HOME/.oh-my-zsh
+ZSH="$HOME/.oh-my-zsh"
 
 # Set name of the theme to load.
 # Look in ~/.oh-my-zsh/themes/
@@ -56,9 +61,9 @@ DISABLE_CORRECTION="true"
 export VIRTUALENVWRAPPER_PYTHON=/usr/bin/python3
 export ZSH_PYENV_QUIET=true
 
-plugins=(git debian python virtualenv pyenv pip nvm web-search history rsync vagrant git-flow docker docker-compose colored-man-pages history-substring-search zsh-navigation-tools zsh-syntax-highlighting zsh-autosuggestions tmux kubectl z)
+plugins=(git {{ if eq .chezmoi.os "linux" }}debian {{ end }}python virtualenv pyenv pip nvm web-search history rsync vagrant git-flow docker docker-compose colored-man-pages history-substring-search zsh-navigation-tools zsh-syntax-highlighting zsh-autosuggestions tmux kubectl z)
 
-source $ZSH/oh-my-zsh.sh
+source "$ZSH/oh-my-zsh.sh"
 
 # Customize to your needs...
 
@@ -69,11 +74,17 @@ export PROJECT_HOME=~/dev
 export WORKON_HOME=~/.virtualenvs
 
 # Exports
+{{ if eq .chezmoi.os "linux" -}}
 export apt_pref="apt"
+{{ end -}}
 export VIRTUAL_ENV_DISABLE_PROMPT=
-export VIRTUALENVWRAPPER_PYTHON=/usr/bin/python3
-export EDITOR="emacs -nw"
-export SUDO_EDITOR="emacs"
+if (( $+commands[emacs] )); then
+    export EDITOR="emacs -nw"
+    export SUDO_EDITOR="emacs"
+else
+    export EDITOR="vim"
+    export SUDO_EDITOR="vim"
+fi
 export MANPAGER='less -s -X -F'
 
 # Extra aliases

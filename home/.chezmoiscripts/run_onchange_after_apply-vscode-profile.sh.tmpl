@@ -1,0 +1,18 @@
+#!/bin/bash
+
+set -eufo pipefail
+
+vscode=code
+{{ if eq .chezmoi.os "darwin" -}}
+if ! command -v "$vscode" >/dev/null; then
+    vscode='/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code'
+fi
+{{ end -}}
+if ! command -v "$vscode" >/dev/null; then
+    echo 'VS Code CLI unavailable. Install VS Code and make code available on PATH.' >&2
+    exit 1
+fi
+
+{{ range .vscode.extensions -}}
+"$vscode" --force --install-extension {{ . | shellQuote }}
+{{ end -}}

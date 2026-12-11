@@ -17,18 +17,9 @@
 {{-   $headless = true -}}
 {{- end -}}
 
-{{/* work around unreliable hostname on darwin */}}
 {{- $hostname := .chezmoi.hostname -}}
-{{- if eq .chezmoi.os "darwin" -}}
-{{-   $computerName := output "scutil" "--get" "ComputerName" | trim -}}
-{{-   if eq $computerName "Jonathan MacBook PRO" -}}
-{{-     $hostname = "joroy-mbp" -}}
-{{-   else -}}
-{{-     $hostname = $computerName -}}
-{{-   end -}}
-{{- end -}}
 
-{{- if stat "/cdrom/casper" }}
+{{- if and (eq .chezmoi.os "linux") (stat "/cdrom/casper") }}
 {{-   $live_ubuntu = true -}}
 {{-   $ephemeral = false -}}
 {{-   $headless = false -}}
@@ -46,15 +37,15 @@
 {{-     $headless = false -}}
 {{-     $ephemeral = false -}}
 {{-   else if stdinIsATTY -}}
-{{-     $headless = promptBoolOnce . "headless" "headless" -}}
-{{-     $ephemeral = promptBoolOnce . "ephemeral" "ephemeral" -}}
+{{-     $headless = promptBoolOnce . "headless" "headless" false -}}
+{{-     $ephemeral = promptBoolOnce . "ephemeral" "ephemeral" false -}}
 {{-   else -}}
 {{-     $ephemeral = true -}}
 {{-     $headless = true -}}
 {{-   end -}}
 {{- end -}}
 
-{{- $email := promptStringOnce . "email" "Email address" -}}
+{{- $email := promptStringOnce . "email" "Email address" "" -}}
 
 [data]
     ephemeral = {{ $ephemeral }}
@@ -68,3 +59,12 @@
 
 [github]
     refreshPeriod = "12h"
+
+[add]
+    secrets = "error"
+
+{{ if eq .chezmoi.os "windows" }}
+[interpreters.ps1]
+    command = "pwsh"
+    args = ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-File"]
+{{ end -}}

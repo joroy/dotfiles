@@ -1,0 +1,134 @@
+// Place your key bindings in this file to overwrite the defaults
+[
+    {
+      "command": "workbench.action.files.openFile",
+      "key": "ctrl+x ctrl+f"
+    },
+    {
+      "command": "workbench.action.files.save",
+      "key": "ctrl+x ctrl+s"
+    },
+    {
+      "command": "actions.find",
+      "key": "ctrl+s"
+    },
+    {
+      "command": "workbench.action.gotoSymbol",
+      "key": "ctrl+\\"
+    },
+    {
+      "command": "workbench.action.focusFirstEditorGroup",
+      "key": "alt+1"
+    },
+    {
+      "command": "workbench.action.focusSecondEditorGroup",
+      "key": "alt+2"
+    },
+    {
+      "command": "workbench.action.focusThirdEditorGroup",
+      "key": "alt+3"
+    },
+    {
+      "command": "workbench.action.openEditorAtIndex1",
+      "key": "ctrl+1"
+    },
+    {
+      "command": "workbench.action.openEditorAtIndex2",
+      "key": "ctrl+2"
+    },
+    {
+      "command": "workbench.action.openEditorAtIndex3",
+      "key": "ctrl+3"
+    },
+    {
+      "command": "workbench.action.openEditorAtIndex4",
+      "key": "ctrl+4"
+    },
+    {
+      "command": "workbench.action.openEditorAtIndex5",
+      "key": "ctrl+5"
+    },
+    {
+      "command": "workbench.action.openEditorAtIndex6",
+      "key": "ctrl+6"
+    },
+    {
+      "command": "workbench.action.openEditorAtIndex7",
+      "key": "ctrl+7"
+    },
+    {
+      "command": "workbench.action.openEditorAtIndex8",
+      "key": "ctrl+8"
+    },
+    {
+      "command": "workbench.action.openEditorAtIndex9",
+      "key": "ctrl+9"
+    },
+    {
+      "command": "workbench.action.toggleSidebarVisibility",
+      "key": "ctrl+k ctrl+b"
+    },
+    {
+      "command": "editor.action.commentLine",
+      "key": "ctrl+k ctrl+c",
+      "when": "editorTextFocus && !editorReadonly"
+    },
+    {
+      "command": "editor.action.selectHighlights",
+      "key": "alt+f3",
+      "when": "editorFocus"
+    },
+    {
+      "command": "editor.action.goToDeclaration",
+      "key": "f2",
+      "when": "editorHasDefinitionProvider && editorTextFocus && !isInEmbeddedEditor"
+    },
+    {
+      "command": "editor.action.trimTrailingWhitespace",
+      "key": "ctrl+k ctrl+t",
+      "when": "editorTextFocus && !editorReadonly"
+    },
+    {
+      "command": "workbench.action.togglePanel",
+      "key": "alt+x"
+    },
+    {
+      "command": "editor.action.moveLinesUpAction",
+      "key": "ctrl+shift+up",
+      "when": "editorTextFocus && !editorReadonly"
+    },
+    {
+      "command": "editor.action.moveLinesDownAction",
+      "key": "ctrl+shift+down",
+      "when": "editorTextFocus && !editorReadonly"
+    },
+    {
+      "command": "workbench.action.navigateBack",
+      "key": "alt+left"
+    },
+    {
+      "command": "workbench.action.navigateForward",
+      "key": "alt+right"
+    },
+    {
+      "command": "editor.action.clipboardCutAction",
+      "key": "ctrl+x ctrl+x",
+      "when": "editorTextFocus && !editorReadonly"
+    },
+    {
+      "command": "workbench.action.editorLayoutSingle",
+      "key": "shift+alt+1"
+    },
+    {
+      "command": "workbench.action.editorLayoutTwoColumns",
+      "key": "shift+alt+2"
+    },
+    {
+      "command": "workbench.action.editorLayoutThreeColumns",
+      "key": "shift+alt+3"
+    },
+    {
+      "command": "-workbench.action.moveEditorToFirstGroup",
+      "key": "shift+alt+1"
+    }
+  ]

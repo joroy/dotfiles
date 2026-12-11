@@ -1,60 +1,54 @@
-# devbox-setup
+# dotfiles
 
-## Linux (Ubuntu)
+## Installation
 
-```sh
-sudo apt update && sudo apt upgrade 
-cd ~
-mkdir tmp 
-mkdir dev
-mkdir incoming
+### Ubuntu
 
-ssh-keygen -t ed25519 -C "email@email.com"
-sudo snap install chezmoi --classic
-chezmoi init --apply --ssh joroy
+```bash
+wget -O devbox-bootstrap https://raw.githubusercontent.com/joroy/dotfiles/main/devbox-bootstrap &&
+bash ./devbox-bootstrap
 ```
 
-* GnomeTweaks (Revert Caps/Ctrl)
+### macOS
 
-```sh
-  chsh -s $(which zsh)
+```bash
+curl -fsSL https://raw.githubusercontent.com/joroy/dotfiles/main/devbox-bootstrap -o devbox-bootstrap &&
+bash ./devbox-bootstrap
 ```
-* Logout/Login
 
+### Windows
 
-## MacOS
-
-```sh
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/master/install.sh)"
-brew update && brew upgrade 
-cd ~
-mkdir tmp 
-mkdir dev
-mkdir incoming
-
-brew install gh
-
-# Taf key (default one)
-ssh-keygen -t ed25519 -C "joroyw"
-ssh-add ~/.ssh/id_ed25519
-
-# Personal key
-ssh-keygen -f ~/.ssh/idjoroy -t ed25519 -C "joroy"
-ssh-add ~/.ssh/idjoroy
-
-
-sudo brew install $(< mac-base-packages)
-sudo pip install -r python-packages
-brew install chezmoi
-chezmoi init --apply --ssh joroy
-ou (si .ssh/config avec multi-clé https://theboreddev.com/use-multiple-ssh-keys-different-git-accounts/)
-chezmoi init --guess-repo-url=false --ssh --apply git@github.com-joroy:joroy/dotfiles.git
-``
-
-## Ref (Optional)
-
-```sh
-sudo chsh -s /bin/zsh
+```powershell
+Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/joroy/dotfiles/main/devbox-bootstrap.ps1 -OutFile .\devbox-bootstrap.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\devbox-bootstrap.ps1
 ```
-> Reloader la shell
 
+## Clavier macOS · autoriser Karabiner
+
+```bash
+open -a "Karabiner-Elements"
+```
+
+## VS Code · Git Bash sous Windows
+
+### Sauvegarder
+
+```bash
+cd "$(chezmoi execute-template '{{ .chezmoi.workingTree }}')"
+./save_actual_vscode
+git diff -- vscode/
+```
+
+### Appliquer
+
+```bash
+cd "$(chezmoi execute-template '{{ .chezmoi.workingTree }}')"
+./apply_vscode_profile
+```
+
+## GitHub · connexion pour pousser
+
+```bash
+gh auth login --web --git-protocol https
+gh auth setup-git
+```

@@ -1,33 +1,68 @@
 .oh-my-zsh/cache/**
 
-{{ if ne .chezmoi.os "darwin" }}
-.chezmoiscripts/darwin/**
-.config/karabiner
-.hammerspoon
-{{ end }}
-
 {{ if ne .chezmoi.os "linux" }}
 .chezmoiscripts/linux/**
 .hushlogin
 .local/share/fonts
 {{ end }}
 
+{{ if not (eq .chezmoi.os "linux" "darwin") }}
+.oh-my-zsh
+.oh-my-zsh/**
+.zshrc
+{{ end }}
+
+{{ if or (not (eq .chezmoi.os "linux" "darwin")) (ne .chezmoi.destDir .chezmoi.homeDir) (eq .chezmoi.username "root") }}
+.chezmoiscripts/select-zsh.sh
+{{ end }}
+
 {{ if ne .chezmoi.os "windows" }}
 .chezmoiscripts/windows/**
-Documents
+.config/powershell
 {{ else }}
 .bash_aliases
 .config/git/cookies
 .gnupg
 .gnupg/**
 .inputrc
-.oh-my-zsh
-.oh-my-zsh/**
 .ssh/id_rsa
 .ssh/id_rsa.pub
 .tmux.conf
 .zprofile
-.zshrc
+{{ end }}
+
+{{ if not (eq .chezmoi.os "linux" "darwin" "windows") }}
+dev
+{{ end }}
+
+{{ if not (eq .chezmoi.os "linux" "windows") }}
+incoming
+tmp
+{{ end }}
+
+{{ if or (ne .chezmoi.os "linux") .headless }}
+.config/Code
+{{ end }}
+
+{{ if or (ne .chezmoi.os "darwin") .headless }}
+.chezmoiscripts/darwin/**
+.config/karabiner
+Library
+{{ end }}
+
+{{ if or .headless (ne .chezmoi.destDir .chezmoi.homeDir) (eq .chezmoi.username "root") }}
+.chezmoiscripts/linux/swap-caps-ctrl.sh
+.chezmoiscripts/windows/swap-caps-ctrl.ps1
+.chezmoiscripts/darwin/install-karabiner.sh
+{{ end }}
+
+{{ if or (ne .chezmoi.os "windows") .headless }}
+AppData
+.chezmoiscripts/windows/apply-vscode-profile.ps1
+{{ end }}
+
+{{ if or (not (eq .chezmoi.os "linux" "darwin")) .headless }}
+.chezmoiscripts/apply-vscode-profile.sh
 {{ end }}
 
 {{ if not .personal }}

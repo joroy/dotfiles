@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+source_dir="$repo/home"
+platform=$(uname -s)
+hook="$source_dir/.chezmoiscripts/run_onchange_after_apply-vscode-profile.sh.tmpl"
+case "$platform" in
+    Linux) user_source="$source_dir/dot_config/Code/User" ;;
+    Darwin) user_source="$source_dir/Library/Application Support/Code/User" ;;
+    MINGW*|MSYS*|CYGWIN*)
+        user_source="$source_dir/AppData/Roaming/Code/User"
+        hook="$source_dir/.chezmoiscripts/windows/run_onchange_after_apply-vscode-profile.ps1.tmpl"
+        ;;
+    *) printf 'Plateforme non prise en charge %s\n' "$platform" >&2; exit 1 ;;
+esac
+
+chezmoi --source "$repo" apply --parent-dirs --source-path "$@" \
+    "$user_source/modify_settings.json" "$user_source/keybindings.json.tmpl" "$hook"

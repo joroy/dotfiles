@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo=https://github.com/joroy/dotfiles.git
+
+as_admin() {
+    if (( EUID == 0 )); then
+        "$@"
+    else
+        sudo "$@"
+    fi
+}
+
+install_linux_tools() {
+    local tool
+    local -a packages=()
+
+    for tool in git gh; do
+        command -v "$tool" >/dev/null || packages+=("$tool")
+    done
+    command -v snap >/dev/null || packages+=(snapd)
+
+    if [[ -n ${packages[0]:-} ]]; then
+        as_admin apt-get update
+        as_admin apt-get install -y "${packages[@]}"
+    fi
+
+    export PATH="$PATH:/snap/bin"
+    if ! command -v chezmoi >/dev/null; then
+        as_admin snap install chezmoi --classic
+    fi
+}
+
+install_macos_tools() {
+    local installer tool
+    local -a packages=()
+
+    if ! command -v brew >/dev/null; then
+        if [[ ! -x /opt/homebrew/bin/brew && ! -x /usr/local/bin/brew ]]; then
+            installer=$(curl --fail --silent --show-error --location https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)
+            /bin/bash -c "$installer"
+        fi
+        export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+    fi
+
+    for tool in git gh chezmoi; do
+        command -v "$tool" >/dev/null || packages+=("$tool")
+    done
+
+    if [[ -n ${packages[0]:-} ]]; then
+        brew install "${packages[@]}"
+    fi
+}
+
+printf 'Préparation des outils de déploiement\n'
+case "$(uname -s)" in
+    Linux) install_linux_tools ;;
+    Darwin) install_macos_tools ;;
+    *)
+        printf 'Sous Windows, lance devbox-bootstrap.ps1 dans PowerShell.\n' >&2
+        exit 1
+        ;;
+esac
+
+checkout=$(chezmoi execute-template '{{ if stat (joinPath .chezmoi.workingTree ".git") }}{{ if and .chezmoi.configFile (stat .chezmoi.configFile) }}apply{{ else }}init{{ end }}{{ end }}')
+case "$checkout" in
+    apply) exec chezmoi apply ;;
+    init) exec chezmoi init --apply --promptDefaults ;;
+esac
+
+exec chezmoi init --apply --promptDefaults --use-builtin-git=false "$repo"

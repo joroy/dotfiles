@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ ${1:-} == --help ]]; then
+    printf 'Usage  %s [dossier du profil VS Code]\n' "$0"
+    exit 0
+fi
+if (( $# > 1 )); then
+    printf 'Passe au plus un dossier de profil VS Code.\n' >&2
+    exit 1
+fi
+
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+platform=$(uname -s)
+if (( $# == 1 )); then
+    user_dir=$1
+else
+    case "$platform" in
+        Linux) user_dir="${XDG_CONFIG_HOME:-$HOME/.config}/Code/User" ;;
+        Darwin) user_dir="$HOME/Library/Application Support/Code/User" ;;
+        MINGW*|MSYS*|CYGWIN*) user_dir="${APPDATA:?APPDATA est requis}/Code/User" ;;
+        *) printf 'Plateforme non prise en charge %s\n' "$platform" >&2; exit 1 ;;
+    esac
+fi
+case "$platform" in
+    MINGW*|MSYS*|CYGWIN*) user_dir=$(cygpath -u -- "$user_dir") ;;
+esac
+
+stage_dir=$(mktemp -d)
+trap 'rm -rf -- "$stage_dir"' EXIT
+case "$(cd -- "$stage_dir" && pwd -P)/" in
+    "$repo/"*) printf 'Utilise un dossier temporaire hors du dépôt.\n' >&2; exit 1 ;;
+esac
+mkdir -- "$stage_dir/input" "$stage_dir/source" "$stage_dir/config" "$stage_dir/tmp"
+scan_tmp="$stage_dir/tmp"
+case "$platform" in
+    MINGW*|MSYS*|CYGWIN*) scan_tmp=$(cygpath -m -- "$scan_tmp") ;;
+esac
+staged=false
+
+stage() {
+    local file=$1 expected=$2 kind snapshot
+    if [[ ! -f "$user_dir/$file" ]]; then
+        printf 'Fichier absent %s\n' "$user_dir/$file" >&2
+        return
+    fi
+
+    snapshot="$stage_dir/input/$file"
+    cp -- "$user_dir/$file" "$snapshot"
+    if ! kind=$(chezmoi --source "$repo" execute-template --with-stdin \
+        '{{ template "vscode/check-public-file" . }}' < "$snapshot" 2>/dev/null); then
+        printf 'JSONC invalide dans %s\n' "$user_dir/$file" >&2
+        exit 1
+    fi
+    if [[ "$kind" != sensitive && "$kind" != "$expected" ]]; then
+        printf 'Format JSONC inattendu dans %s\n' "$user_dir/$file" >&2
+        exit 1
+    fi
+    if [[ "$kind" == sensitive ]] || ! TMPDIR="$scan_tmp" TMP="$scan_tmp" TEMP="$scan_tmp" \
+        chezmoi --source "$stage_dir/source" --working-tree "$stage_dir/source" \
+        --destination "$stage_dir/input" --config "$stage_dir/config/chezmoi.toml" \
+        --cache "$stage_dir/cache" --persistent-state "$stage_dir/config/state" \
+        --dry-run add --secrets=error "$snapshot" >/dev/null 2>&1; then
+        printf 'Contrôle de confidentialité bloqué pour %s\n' "$user_dir/$file" >&2
+        exit 1
+    fi
+    staged=true
+}
+
+stage settings.json map
+stage keybindings.json slice
+
+if [[ "$staged" == false ]]; then
+    printf 'Indique le dossier qui contient tes fichiers VS Code.\n' >&2
+    exit 1
+fi
+
+publish_dir=$(mktemp -d "$repo/vscode/.save.XXXXXX")
+trap 'rm -rf -- "$stage_dir" "$publish_dir"' EXIT
+for file in settings.json keybindings.json; do
+    [[ -f "$stage_dir/input/$file" ]] || continue
+    if ! cmp -s -- "$stage_dir/input/$file" "$repo/vscode/$file"; then
+        cp -- "$stage_dir/input/$file" "$publish_dir/$file"
+    fi
+done
+
+for file in settings.json keybindings.json; do
+    [[ -f "$stage_dir/input/$file" ]] || continue
+    if [[ -f "$publish_dir/$file" ]]; then
+        mv -- "$publish_dir/$file" "$repo/vscode/$file"
+    fi
+    printf 'Sauvegardé dans vscode/%s\n' "$file"
+done
