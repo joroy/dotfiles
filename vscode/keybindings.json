@@ -69,6 +69,43 @@
       "key": "ctrl+k ctrl+b"
     },
     {
+      "command": "workbench.action.toggleZenMode",
+      "key": "ctrl+k ctrl+m",
+      "when": "!panelFocus && (editorFocus || terminalEditorFocus)"
+    },
+    {
+      "command": "workbench.action.toggleMaximizeEditorGroup",
+      "key": "ctrl+k ctrl+m",
+      "when": "!panelFocus && (editorFocus || terminalEditorFocus) && !inZenMode && editorPartMaximizedEditorGroup"
+    },
+    {
+      "command": "runCommands",
+      "key": "ctrl+k ctrl+m",
+      "when": "!panelFocus && (editorFocus || terminalEditorFocus) && !inZenMode && editorPartMultipleEditorGroups && !editorPartMaximizedEditorGroup",
+      "args": {
+        "commands": [
+          "workbench.action.toggleMaximizeEditorGroup",
+          "workbench.action.toggleZenMode"
+        ]
+      }
+    },
+    {
+      "command": "runCommands",
+      "key": "ctrl+k ctrl+m",
+      "when": "!panelFocus && (editorFocus || terminalEditorFocus) && inZenMode && editorPartMaximizedEditorGroup",
+      "args": {
+        "commands": [
+          "workbench.action.toggleZenMode",
+          "workbench.action.toggleMaximizeEditorGroup"
+        ]
+      }
+    },
+    {
+      "command": "workbench.action.toggleMaximizedPanel",
+      "key": "ctrl+k ctrl+m",
+      "when": "panelFocus"
+    },
+    {
       "command": "editor.action.commentLine",
       "key": "ctrl+k ctrl+c",
       "when": "editorTextFocus && !editorReadonly"
