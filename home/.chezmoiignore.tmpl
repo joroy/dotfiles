@@ -13,6 +13,7 @@
 {{ end }}
 
 {{ if or (not (eq .chezmoi.os "linux" "darwin")) (ne .chezmoi.destDir .chezmoi.homeDir) (eq .chezmoi.username "root") }}
+.chezmoiscripts/install-nvm.sh
 .chezmoiscripts/select-zsh.sh
 {{ end }}
 
