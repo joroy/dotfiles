@@ -2,6 +2,7 @@
 set -euo pipefail
 
 repo=https://github.com/joroy/dotfiles.git
+ssh_repo=git@github.com:joroy/dotfiles.git
 
 as_admin() {
     if (( EUID == 0 )); then
@@ -52,6 +53,31 @@ install_macos_tools() {
     fi
 }
 
+configure_github_ssh() {
+    local working_tree origin
+    [[ -t 0 && -t 1 ]] || return 0
+
+    working_tree=$(chezmoi execute-template '{{ if and (hasKey . "headless") (not (or .headless .ephemeral .live_ubuntu)) (eq .chezmoi.destDir .chezmoi.homeDir) }}{{ .chezmoi.workingTree }}{{ end }}')
+    [[ -n "$working_tree" ]] || return 0
+    origin=$(git -C "$working_tree" remote get-url origin 2>/dev/null) || return 0
+    [[ "$origin" == "$repo" || "$origin" == "${repo%.git}" ]] || return 0
+
+    if ! git -C "$working_tree" -c 'core.sshCommand=ssh -o BatchMode=yes -o ConnectTimeout=5' \
+        ls-remote --exit-code "$ssh_repo" HEAD >/dev/null 2>&1; then
+        if ! gh auth login --hostname github.com --web --git-protocol ssh; then
+            printf 'Connexion GitHub interrompue. Le dépôt utilise HTTPS.\n' >&2
+            return 0
+        fi
+    fi
+
+    if git -C "$working_tree" ls-remote --exit-code "$ssh_repo" HEAD >/dev/null; then
+        git -C "$working_tree" remote set-url origin "$ssh_repo"
+        printf 'Dépôt de dotfiles configuré en SSH.\n'
+    else
+        printf 'Connexion SSH à GitHub indisponible. Le dépôt utilise HTTPS.\n' >&2
+    fi
+}
+
 printf 'Préparation des outils de déploiement\n'
 case "$(uname -s)" in
     Linux) install_linux_tools ;;
@@ -64,8 +90,9 @@ esac
 
 checkout=$(chezmoi execute-template '{{ if stat (joinPath .chezmoi.workingTree ".git") }}{{ if and .chezmoi.configFile (stat .chezmoi.configFile) }}apply{{ else }}init{{ end }}{{ end }}')
 case "$checkout" in
-    apply) exec chezmoi apply ;;
-    init) exec chezmoi init --apply --promptDefaults ;;
+    apply) chezmoi apply ;;
+    init) chezmoi init --apply --promptDefaults ;;
+    *) chezmoi init --apply --promptDefaults --use-builtin-git=false "$repo" ;;
 esac
 
-exec chezmoi init --apply --promptDefaults --use-builtin-git=false "$repo"
+configure_github_ssh

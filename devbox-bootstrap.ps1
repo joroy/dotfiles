@@ -3,6 +3,7 @@
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $repo = 'https://github.com/joroy/dotfiles.git'
+$sshRepo = 'git@github.com:joroy/dotfiles.git'
 
 function Invoke-Checked {
     param([string]$Executable, [string[]]$Arguments)
@@ -47,6 +48,49 @@ function Install-Tool {
     Get-Command $Executable -CommandType Application | Out-Null
 }
 
+function Enable-GitHubSsh {
+    if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) {
+        return
+    }
+
+    $workingTree = & chezmoi.exe execute-template '{{ if and (hasKey . "headless") (not (or .headless .ephemeral .live_ubuntu)) (eq .chezmoi.destDir .chezmoi.homeDir) }}{{ .chezmoi.workingTree }}{{ end }}'
+    if ($LASTEXITCODE -ne 0) {
+        throw "Chezmoi n'a pas pu lire les réglages du poste (code $LASTEXITCODE)."
+    }
+    if (-not $workingTree) {
+        return
+    }
+
+    $ErrorActionPreference = 'Continue'
+    $origin = & git.exe -C $workingTree remote get-url origin 2>$null
+    if ($LASTEXITCODE -ne 0 -or $origin -notin @($repo, ($repo -replace '\.git$'))) {
+        return
+    }
+
+    if (-not (Get-Command ssh-keygen.exe -CommandType Application -ErrorAction SilentlyContinue)) {
+        $git = Get-Command git.exe -CommandType Application
+        $gitRoot = Split-Path -Parent (Split-Path -Parent $git.Path)
+        $env:Path += ';' + (Join-Path $gitRoot 'usr\bin')
+    }
+
+    & git.exe -C $workingTree -c 'core.sshCommand=ssh -o BatchMode=yes -o ConnectTimeout=5' ls-remote --exit-code $sshRepo HEAD 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        & gh.exe auth login --hostname github.com --web --git-protocol ssh
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warning 'Connexion GitHub interrompue. Le dépôt utilise HTTPS.'
+            return
+        }
+    }
+
+    & git.exe -C $workingTree ls-remote --exit-code $sshRepo HEAD | Out-Null
+    if ($LASTEXITCODE -eq 0) {
+        Invoke-Checked 'git.exe' @('-C', $workingTree, 'remote', 'set-url', 'origin', $sshRepo)
+        Write-Host 'Dépôt de dotfiles configuré en SSH.'
+    } else {
+        Write-Warning 'Connexion SSH à GitHub indisponible. Le dépôt utilise HTTPS.'
+    }
+}
+
 Write-Host 'Préparation des outils de déploiement'
 Update-ProcessPath
 Install-Tool 'git.exe' 'Git.Git'
@@ -60,11 +104,10 @@ if ($LASTEXITCODE -ne 0) {
 }
 if ($checkout -eq 'apply') {
     Invoke-Checked 'chezmoi.exe' @('apply')
-    return
-}
-if ($checkout -eq 'init') {
+} elseif ($checkout -eq 'init') {
     Invoke-Checked 'chezmoi.exe' @('init', '--apply', '--promptDefaults')
-    return
+} else {
+    Invoke-Checked 'chezmoi.exe' @('init', '--apply', '--promptDefaults', '--use-builtin-git=false', $repo)
 }
 
-Invoke-Checked 'chezmoi.exe' @('init', '--apply', '--promptDefaults', '--use-builtin-git=false', $repo)
+Enable-GitHubSsh

@@ -1,37 +1,37 @@
 # dotfiles
 
-## Installation
-
-### Ubuntu
+## Ubuntu
 
 ```bash
 wget -O devbox-bootstrap https://raw.githubusercontent.com/joroy/dotfiles/main/devbox-bootstrap &&
 bash ./devbox-bootstrap
 ```
 
-### macOS
+## macOS
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/joroy/dotfiles/main/devbox-bootstrap -o devbox-bootstrap &&
 bash ./devbox-bootstrap
 ```
 
-### Windows
+### Clavier · autoriser Karabiner
+
+```bash
+open -a "Karabiner-Elements"
+```
+
+## Windows
 
 ```powershell
 Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/joroy/dotfiles/main/devbox-bootstrap.ps1 -OutFile .\devbox-bootstrap.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\devbox-bootstrap.ps1
 ```
 
-## Clavier macOS · autoriser Karabiner
-
-```bash
-open -a "Karabiner-Elements"
-```
-
-## VS Code · Git Bash sous Windows
+## VS Code
 
 ### Sauvegarder
+
+Sous Windows, exécute ces commandes dans Git Bash.
 
 ```bash
 cd "$(chezmoi execute-template '{{ .chezmoi.workingTree }}')"
@@ -46,7 +46,7 @@ cd "$(chezmoi execute-template '{{ .chezmoi.workingTree }}')"
 ./apply_vscode_profile
 ```
 
-## GitHub · connexion pour pousser
+## GitHub
 
 ```bash
 gh auth login --web --git-protocol https
