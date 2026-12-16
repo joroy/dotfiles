@@ -24,7 +24,7 @@ function Update-ProcessPath {
     $env:Path = (($paths -join ';') -split ';' | Where-Object { $_ } | Select-Object -Unique) -join ';'
 }
 
-function Install-Tool {
+function Install-WinGetTool {
     param([string]$Executable, [string]$PackageId)
     if (Get-Command $Executable -CommandType Application -ErrorAction SilentlyContinue) {
         return
@@ -37,12 +37,80 @@ function Install-Tool {
 
     $installArgs = @(
         'install', '--id', $PackageId, '--exact', '--source', 'winget'
-        '--no-upgrade', '--silent', '--disable-interactivity'
+        '--scope', 'user', '--no-upgrade', '--silent', '--disable-interactivity'
         '--accept-package-agreements', '--accept-source-agreements'
     )
     & winget.exe @installArgs
     if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 0x8A150061) {
         throw "WinGet n'a pas pu installer $PackageId (code $LASTEXITCODE)."
+    }
+    Update-ProcessPath
+    Get-Command $Executable -CommandType Application | Out-Null
+}
+
+function Install-PortableTool {
+    param(
+        [string]$Executable,
+        [string]$Repository,
+        [string]$ArchiveName,
+        [hashtable]$Architectures
+    )
+    if (Get-Command $Executable -CommandType Application -ErrorAction SilentlyContinue) {
+        return
+    }
+
+    $toolRoot = Join-Path $env:LOCALAPPDATA 'Programs\dotfiles'
+    $toolDirectory = Join-Path $toolRoot ([IO.Path]::GetFileNameWithoutExtension($Executable))
+    $installedExecutable = Join-Path $toolDirectory $Executable
+    if (-not (Test-Path -LiteralPath $installedExecutable -PathType Leaf)) {
+        $architecture = $env:PROCESSOR_ARCHITEW6432
+        if (-not $architecture) {
+            $architecture = $env:PROCESSOR_ARCHITECTURE
+        }
+        if (-not $architecture -or -not $Architectures.ContainsKey($architecture)) {
+            throw "Architecture Windows non prise en charge pour $Executable ($architecture)."
+        }
+
+        Write-Host "Installation de $Executable pour le compte courant"
+        $ProgressPreference = 'SilentlyContinue'
+        $release = Invoke-RestMethod -UseBasicParsing -Uri "https://api.github.com/repos/$Repository/releases/latest"
+        $name = $ArchiveName -f ($release.tag_name -replace '^v'), $Architectures[$architecture]
+        $asset = $release.assets | Where-Object { $_.name -eq $name } | Select-Object -First 1
+        if (-not $asset) {
+            throw "Archive $name introuvable dans la publication de $Repository."
+        }
+
+        $staging = Join-Path $toolRoot ([guid]::NewGuid().ToString())
+        New-Item -ItemType Directory -Path $staging -Force | Out-Null
+        try {
+            $archive = Join-Path $staging $name
+            Invoke-WebRequest -UseBasicParsing -Uri $asset.browser_download_url -OutFile $archive
+            if ($asset.digest -and $asset.digest -ne "sha256:$((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash)") {
+                throw "Somme SHA-256 invalide pour $name."
+            }
+
+            $expanded = Join-Path $staging 'expanded'
+            Expand-Archive -LiteralPath $archive -DestinationPath $expanded
+            $binary = Get-ChildItem -LiteralPath $expanded -Recurse -File -Filter $Executable | Select-Object -First 1
+            if (-not $binary) {
+                throw "Impossible de trouver $Executable dans $name."
+            }
+
+            try {
+                [IO.Directory]::Move($binary.DirectoryName, $toolDirectory)
+            } catch [IO.IOException] {
+                if (-not (Test-Path -LiteralPath $installedExecutable -PathType Leaf)) {
+                    throw
+                }
+            }
+        } finally {
+            Remove-Item -LiteralPath $staging -Recurse -Force
+        }
+    }
+
+    $userPath = @([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ })
+    if ($toolDirectory -notin $userPath) {
+        [Environment]::SetEnvironmentVariable('Path', (($userPath + $toolDirectory) -join ';'), 'User')
     }
     Update-ProcessPath
     Get-Command $Executable -CommandType Application | Out-Null
@@ -93,10 +161,10 @@ function Enable-GitHubSsh {
 
 Write-Host 'Préparation des outils de déploiement'
 Update-ProcessPath
-Install-Tool 'git.exe' 'Git.Git'
-Install-Tool 'gh.exe' 'GitHub.cli'
-Install-Tool 'pwsh.exe' 'Microsoft.PowerShell'
-Install-Tool 'chezmoi.exe' 'twpayne.chezmoi'
+Install-WinGetTool 'git.exe' 'Git.Git'
+Install-PortableTool 'gh.exe' 'cli/cli' 'gh_{0}_windows_{1}.zip' @{ AMD64 = 'amd64'; ARM64 = 'arm64'; x86 = '386' }
+Install-PortableTool 'pwsh.exe' 'PowerShell/PowerShell' 'PowerShell-{0}-win-{1}.zip' @{ AMD64 = 'x64'; ARM64 = 'arm64'; x86 = 'x86' }
+Install-WinGetTool 'chezmoi.exe' 'twpayne.chezmoi'
 
 $checkout = & chezmoi.exe execute-template '{{ if stat (joinPath .chezmoi.workingTree ".git") }}{{ if and .chezmoi.configFile (stat .chezmoi.configFile) }}apply{{ else }}init{{ end }}{{ end }}'
 if ($LASTEXITCODE -ne 0) {
