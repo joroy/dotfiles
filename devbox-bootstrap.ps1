@@ -1,5 +1,8 @@
 ﻿#Requires -Version 5.1
 
+[CmdletBinding()]
+param()
+
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $repo = 'https://github.com/joroy/dotfiles.git'
@@ -7,9 +10,10 @@ $sshRepo = 'git@github.com:joroy/dotfiles.git'
 
 function Invoke-Checked {
     param([string]$Executable, [string[]]$Arguments)
+    Write-Verbose ('{0} {1}' -f $Executable, ($Arguments -join ' '))
     & $Executable @Arguments
     if ($LASTEXITCODE -ne 0) {
-        throw "$Executable a retourné le code $LASTEXITCODE."
+        throw "$Executable $($Arguments -join ' ') a retourné le code $LASTEXITCODE."
     }
 }
 
@@ -117,15 +121,16 @@ function Install-PortableTool {
 }
 
 function Enable-GitHubSsh {
+    param([string]$Chezmoi)
     if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) {
+        Write-Verbose 'Configuration SSH ignorée hors terminal interactif.'
         return
     }
 
-    $workingTree = & chezmoi.exe execute-template '{{ if and (hasKey . "headless") (not (or .headless .ephemeral .live_ubuntu)) (eq .chezmoi.destDir .chezmoi.homeDir) }}{{ .chezmoi.workingTree }}{{ end }}'
-    if ($LASTEXITCODE -ne 0) {
-        throw "Chezmoi n'a pas pu lire les réglages du poste (code $LASTEXITCODE)."
-    }
+    # A Go raw string survives Windows PowerShell 5.1 native argument passing.
+    $workingTree = Invoke-Checked $Chezmoi @('execute-template', '{{ if and (hasKey . `headless`) (not (or .headless .ephemeral .live_ubuntu)) (eq .chezmoi.destDir .chezmoi.homeDir) }}{{ .chezmoi.workingTree }}{{ end }}')
     if (-not $workingTree) {
+        Write-Verbose 'La configuration de ce poste ne prévoit pas la connexion SSH.'
         return
     }
 
@@ -160,22 +165,41 @@ function Enable-GitHubSsh {
 }
 
 Write-Host 'Préparation des outils de déploiement'
+Write-Verbose "Script $PSCommandPath"
+$argumentMode = if ($PSNativeCommandArgumentPassing) { $PSNativeCommandArgumentPassing } else { 'Legacy' }
+Write-Verbose "PowerShell $($PSVersionTable.PSEdition) $($PSVersionTable.PSVersion), passage des arguments natifs $argumentMode."
 Update-ProcessPath
 Install-WinGetTool 'git.exe' 'Git.Git'
 Install-PortableTool 'gh.exe' 'cli/cli' 'gh_{0}_windows_{1}.zip' @{ AMD64 = 'amd64'; ARM64 = 'arm64'; x86 = '386' }
 Install-PortableTool 'pwsh.exe' 'PowerShell/PowerShell' 'PowerShell-{0}-win-{1}.zip' @{ AMD64 = 'x64'; ARM64 = 'arm64'; x86 = 'x86' }
 Install-WinGetTool 'chezmoi.exe' 'twpayne.chezmoi'
 
-$checkout = & chezmoi.exe execute-template '{{ if stat (joinPath .chezmoi.workingTree ".git") }}{{ if and .chezmoi.configFile (stat .chezmoi.configFile) }}apply{{ else }}init{{ end }}{{ end }}'
-if ($LASTEXITCODE -ne 0) {
-    throw "Chezmoi n'a pas pu inspecter sa source locale (code $LASTEXITCODE)."
+Write-Host 'Inspection du dépôt local chezmoi'
+$chezmoi = (Get-Command chezmoi.exe -CommandType Application).Source
+if ($VerbosePreference -eq 'Continue') {
+    $version = Invoke-Checked $chezmoi @('--version')
+    Write-Verbose ($version -join ' ')
 }
-if ($checkout -eq 'apply') {
-    Invoke-Checked 'chezmoi.exe' @('apply')
-} elseif ($checkout -eq 'init') {
-    Invoke-Checked 'chezmoi.exe' @('init', '--apply', '--promptDefaults')
-} else {
-    Invoke-Checked 'chezmoi.exe' @('init', '--apply', '--promptDefaults', '--use-builtin-git=false', $repo)
+$workingTree = Invoke-Checked $chezmoi @('execute-template', '{{ .chezmoi.workingTree }}')
+$configFile = Invoke-Checked $chezmoi @('execute-template', '{{ .chezmoi.configFile }}')
+if (-not $workingTree) {
+    throw 'Chezmoi a retourné un chemin vide pour son dépôt local.'
 }
 
-Enable-GitHubSsh
+$hasCheckout = Test-Path -LiteralPath (Join-Path $workingTree '.git')
+$hasConfig = $configFile -and (Test-Path -LiteralPath $configFile -PathType Leaf)
+Write-Verbose "Dépôt local '$workingTree' (.git présent $hasCheckout)."
+Write-Verbose "Fichier de configuration '$configFile' (présent $hasConfig)."
+
+if ($hasCheckout -and $hasConfig) {
+    Write-Host 'Application des dotfiles depuis le dépôt local'
+    Invoke-Checked $chezmoi @('apply')
+} elseif ($hasCheckout) {
+    Write-Host 'Initialisation de chezmoi depuis le dépôt local'
+    Invoke-Checked $chezmoi @('init', '--apply', '--promptDefaults')
+} else {
+    Write-Host "Clonage et application du dépôt $repo"
+    Invoke-Checked $chezmoi @('init', '--apply', '--promptDefaults', '--use-builtin-git=false', $repo)
+}
+
+Enable-GitHubSsh $chezmoi
