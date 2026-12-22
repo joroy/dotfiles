@@ -7,6 +7,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $repo = 'https://github.com/joroy/dotfiles.git'
 $sshRepo = 'git@github.com:joroy/dotfiles.git'
+$minimumChezmoiVersion = '2.75.0' # Keep in sync with .chezmoiversion.
 
 function Invoke-Checked {
     param([string]$Executable, [string[]]$Arguments)
@@ -57,14 +58,19 @@ function Install-PortableTool {
         [string]$Executable,
         [string]$Repository,
         [string]$ArchiveName,
-        [hashtable]$Architectures
+        [hashtable]$Architectures,
+        [string]$ReleaseTag
     )
-    if (Get-Command $Executable -CommandType Application -ErrorAction SilentlyContinue) {
+    if (-not $ReleaseTag -and (Get-Command $Executable -CommandType Application -ErrorAction SilentlyContinue)) {
         return
     }
 
     $toolRoot = Join-Path $env:LOCALAPPDATA 'Programs\dotfiles'
-    $toolDirectory = Join-Path $toolRoot ([IO.Path]::GetFileNameWithoutExtension($Executable))
+    $toolName = [IO.Path]::GetFileNameWithoutExtension($Executable)
+    if ($ReleaseTag) {
+        $toolName += "-$ReleaseTag"
+    }
+    $toolDirectory = Join-Path $toolRoot $toolName
     $installedExecutable = Join-Path $toolDirectory $Executable
     if (-not (Test-Path -LiteralPath $installedExecutable -PathType Leaf)) {
         $architecture = $env:PROCESSOR_ARCHITEW6432
@@ -77,7 +83,8 @@ function Install-PortableTool {
 
         Write-Host "Installation de $Executable pour le compte courant"
         $ProgressPreference = 'SilentlyContinue'
-        $release = Invoke-RestMethod -UseBasicParsing -Uri "https://api.github.com/repos/$Repository/releases/latest"
+        $releasePath = if ($ReleaseTag) { "tags/$ReleaseTag" } else { 'latest' }
+        $release = Invoke-RestMethod -UseBasicParsing -Uri "https://api.github.com/repos/$Repository/releases/$releasePath"
         $name = $ArchiveName -f ($release.tag_name -replace '^v'), $Architectures[$architecture]
         $asset = $release.assets | Where-Object { $_.name -eq $name } | Select-Object -First 1
         if (-not $asset) {
@@ -112,12 +119,29 @@ function Install-PortableTool {
         }
     }
 
-    $userPath = @([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ })
-    if ($toolDirectory -notin $userPath) {
-        [Environment]::SetEnvironmentVariable('Path', (($userPath + $toolDirectory) -join ';'), 'User')
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $otherPaths = @($userPath -split ';' | Where-Object { $_ -and $_ -ne $toolDirectory })
+    $updatedPath = (@($toolDirectory) + $otherPaths) -join ';'
+    if ($updatedPath -ne $userPath) {
+        [Environment]::SetEnvironmentVariable('Path', $updatedPath, 'User')
     }
+    $env:Path = "$toolDirectory;$env:Path"
     Update-ProcessPath
     Get-Command $Executable -CommandType Application | Out-Null
+}
+
+function Test-ChezmoiVersion {
+    param([string]$Executable)
+    if (-not $Executable) {
+        return $false
+    }
+
+    $version = (Invoke-Checked $Executable @('--version')) -join ' '
+    Write-Verbose $version
+    if ($version -match '\bversion v?(\d+\.\d+\.\d+)(?:,|\s|$)') {
+        return [version]$Matches[1] -ge [version]$minimumChezmoiVersion
+    }
+    return $false
 }
 
 function Enable-GitHubSsh {
@@ -172,14 +196,19 @@ Update-ProcessPath
 Install-WinGetTool 'git.exe' 'Git.Git'
 Install-PortableTool 'gh.exe' 'cli/cli' 'gh_{0}_windows_{1}.zip' @{ AMD64 = 'amd64'; ARM64 = 'arm64'; x86 = '386' }
 Install-PortableTool 'pwsh.exe' 'PowerShell/PowerShell' 'PowerShell-{0}-win-{1}.zip' @{ AMD64 = 'x64'; ARM64 = 'arm64'; x86 = 'x86' }
-Install-WinGetTool 'chezmoi.exe' 'twpayne.chezmoi'
+
+$chezmoi = (Get-Command chezmoi.exe -CommandType Application -ErrorAction SilentlyContinue).Source
+if (-not (Test-ChezmoiVersion $chezmoi)) {
+    Write-Host "Sélection de chezmoi $minimumChezmoiVersion pour les modèles du dépôt"
+    Install-PortableTool 'chezmoi.exe' 'twpayne/chezmoi' 'chezmoi_{0}_windows_{1}.zip' `
+        @{ AMD64 = 'amd64'; ARM64 = 'arm64'; x86 = 'i386' } -ReleaseTag "v$minimumChezmoiVersion"
+    $chezmoi = (Get-Command chezmoi.exe -CommandType Application).Source
+    if (-not (Test-ChezmoiVersion $chezmoi)) {
+        throw "Chezmoi $minimumChezmoiVersion ou plus récent est requis. Exécutable utilisé '$chezmoi'."
+    }
+}
 
 Write-Host 'Inspection du dépôt local chezmoi'
-$chezmoi = (Get-Command chezmoi.exe -CommandType Application).Source
-if ($VerbosePreference -eq 'Continue') {
-    $version = Invoke-Checked $chezmoi @('--version')
-    Write-Verbose ($version -join ' ')
-}
 $workingTree = Invoke-Checked $chezmoi @('execute-template', '{{ .chezmoi.workingTree }}')
 $configFile = Invoke-Checked $chezmoi @('execute-template', '{{ .chezmoi.configFile }}')
 if (-not $workingTree) {
