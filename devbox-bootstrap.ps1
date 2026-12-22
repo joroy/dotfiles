@@ -8,6 +8,8 @@ $PSNativeCommandUseErrorActionPreference = $false
 $repo = 'https://github.com/joroy/dotfiles.git'
 $sshRepo = 'git@github.com:joroy/dotfiles.git'
 $minimumChezmoiVersion = '2.75.0' # Keep in sync with .chezmoiversion.
+$portableToolsRoot = Join-Path $env:LOCALAPPDATA 'Programs\dotfiles'
+$winGetChezmoiPath = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages\twpayne.chezmoi_Microsoft.Winget.Source_8wekyb3d8bbwe\chezmoi.exe'
 
 function Invoke-Checked {
     param([string]$Executable, [string[]]$Arguments)
@@ -27,6 +29,18 @@ function Update-ProcessPath {
         "$env:LOCALAPPDATA\Microsoft\WinGet\Links"
     )
     $env:Path = (($paths -join ';') -split ';' | Where-Object { $_ } | Select-Object -Unique) -join ';'
+}
+
+function Add-UserToolPath {
+    param([string]$Directory)
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $otherPaths = @($userPath -split ';' | Where-Object { $_ -and $_ -ne $Directory })
+    $updatedPath = (@($Directory) + $otherPaths) -join ';'
+    if ($updatedPath -ne $userPath) {
+        [Environment]::SetEnvironmentVariable('Path', $updatedPath, 'User')
+    }
+    $env:Path = "$Directory;$env:Path"
+    Update-ProcessPath
 }
 
 function Install-WinGetTool {
@@ -65,12 +79,11 @@ function Install-PortableTool {
         return
     }
 
-    $toolRoot = Join-Path $env:LOCALAPPDATA 'Programs\dotfiles'
     $toolName = [IO.Path]::GetFileNameWithoutExtension($Executable)
     if ($ReleaseTag) {
         $toolName += "-$ReleaseTag"
     }
-    $toolDirectory = Join-Path $toolRoot $toolName
+    $toolDirectory = Join-Path $portableToolsRoot $toolName
     $installedExecutable = Join-Path $toolDirectory $Executable
     if (-not (Test-Path -LiteralPath $installedExecutable -PathType Leaf)) {
         $architecture = $env:PROCESSOR_ARCHITEW6432
@@ -91,7 +104,7 @@ function Install-PortableTool {
             throw "Archive $name introuvable dans la publication de $Repository."
         }
 
-        $staging = Join-Path $toolRoot ([guid]::NewGuid().ToString())
+        $staging = Join-Path $portableToolsRoot ([guid]::NewGuid().ToString())
         New-Item -ItemType Directory -Path $staging -Force | Out-Null
         try {
             $archive = Join-Path $staging $name
@@ -119,29 +132,73 @@ function Install-PortableTool {
         }
     }
 
-    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-    $otherPaths = @($userPath -split ';' | Where-Object { $_ -and $_ -ne $toolDirectory })
-    $updatedPath = (@($toolDirectory) + $otherPaths) -join ';'
-    if ($updatedPath -ne $userPath) {
-        [Environment]::SetEnvironmentVariable('Path', $updatedPath, 'User')
-    }
-    $env:Path = "$toolDirectory;$env:Path"
-    Update-ProcessPath
+    Add-UserToolPath $toolDirectory
     Get-Command $Executable -CommandType Application | Out-Null
 }
 
-function Test-ChezmoiVersion {
+function Get-ChezmoiVersion {
     param([string]$Executable)
-    if (-not $Executable) {
-        return $false
+    try {
+        $version = (Invoke-Checked $Executable @('--version')) -join ' '
+    } catch {
+        Write-Verbose "Impossible de vérifier '$Executable'. $($_.Exception.Message)"
+        return
     }
 
-    $version = (Invoke-Checked $Executable @('--version')) -join ' '
     Write-Verbose $version
     if ($version -match '\bversion v?(\d+\.\d+\.\d+)(?:,|\s|$)') {
-        return [version]$Matches[1] -ge [version]$minimumChezmoiVersion
+        return [version]$Matches[1]
     }
-    return $false
+}
+
+function Get-ChezmoiInstallations {
+    $portablePaths = @(Get-ChildItem -LiteralPath $portableToolsRoot -Directory -ErrorAction SilentlyContinue | Where-Object {
+        $_.Name -match '^chezmoi-v\d+\.\d+\.\d+$' -and -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint)
+    } | ForEach-Object { Join-Path $_.FullName 'chezmoi.exe' })
+    $availablePaths = @($winGetChezmoiPath) + $portablePaths + @(Get-Command chezmoi.exe -CommandType Application -All -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
+    foreach ($path in ($availablePaths | Select-Object -Unique)) {
+        if (Test-Path -LiteralPath $path -PathType Leaf) {
+            $version = Get-ChezmoiVersion $path
+            if ($version) {
+                [pscustomobject]@{
+                    Path = $path
+                    Version = $version
+                    WinGet = $path -eq $winGetChezmoiPath
+                    Portable = $path -in $portablePaths
+                }
+            }
+        }
+    }
+}
+
+function Remove-OtherChezmoiInstallations {
+    param($Selected, [object[]]$Installations)
+    $removedDirectories = @()
+    foreach ($installation in $Installations) {
+        if ($installation.Path -eq $Selected.Path) {
+            continue
+        }
+        try {
+            if ($installation.Portable) {
+                Write-Host "Suppression de la copie portable de chezmoi $($installation.Version)"
+                Remove-Item -LiteralPath $installation.Path -Force
+                $removedDirectories += Split-Path -Parent $installation.Path
+            } elseif ($installation.WinGet) {
+                Write-Host "Désinstallation de chezmoi $($installation.Version) pour le compte courant via WinGet"
+                Invoke-Checked 'winget.exe' @('uninstall', '--id', 'twpayne.chezmoi', '--exact', '--source', 'winget', '--scope', 'user', '--version', $installation.Version.ToString(), '--silent', '--disable-interactivity', '--accept-source-agreements')
+            }
+        } catch {
+            Write-Warning "Impossible de retirer '$($installation.Path)'. $($_.Exception.Message)"
+        }
+    }
+    if ($removedDirectories) {
+        $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+        $updatedPath = ($userPath -split ';' | Where-Object { $_ -notin $removedDirectories }) -join ';'
+        if ($updatedPath -ne $userPath) {
+            [Environment]::SetEnvironmentVariable('Path', $updatedPath, 'User')
+        }
+        $env:Path = ($env:Path -split ';' | Where-Object { $_ -notin $removedDirectories }) -join ';'
+    }
 }
 
 function Enable-GitHubSsh {
@@ -197,15 +254,23 @@ Install-WinGetTool 'git.exe' 'Git.Git'
 Install-PortableTool 'gh.exe' 'cli/cli' 'gh_{0}_windows_{1}.zip' @{ AMD64 = 'amd64'; ARM64 = 'arm64'; x86 = '386' }
 Install-PortableTool 'pwsh.exe' 'PowerShell/PowerShell' 'PowerShell-{0}-win-{1}.zip' @{ AMD64 = 'x64'; ARM64 = 'arm64'; x86 = 'x86' }
 
-$chezmoi = (Get-Command chezmoi.exe -CommandType Application -ErrorAction SilentlyContinue).Source
-if (-not (Test-ChezmoiVersion $chezmoi)) {
+$installations = @(Get-ChezmoiInstallations | Sort-Object -Property Version, WinGet, Portable -Descending)
+$selected = $installations | Select-Object -First 1
+if (-not $selected -or $selected.Version -lt [version]$minimumChezmoiVersion) {
     Write-Host "Sélection de chezmoi $minimumChezmoiVersion pour les modèles du dépôt"
     Install-PortableTool 'chezmoi.exe' 'twpayne/chezmoi' 'chezmoi_{0}_windows_{1}.zip' `
         @{ AMD64 = 'amd64'; ARM64 = 'arm64'; x86 = 'i386' } -ReleaseTag "v$minimumChezmoiVersion"
-    $chezmoi = (Get-Command chezmoi.exe -CommandType Application).Source
-    if (-not (Test-ChezmoiVersion $chezmoi)) {
-        throw "Chezmoi $minimumChezmoiVersion ou plus récent est requis. Exécutable utilisé '$chezmoi'."
+    $installations = @(Get-ChezmoiInstallations | Sort-Object -Property Version, WinGet, Portable -Descending)
+    $selected = $installations | Select-Object -First 1
+    if (-not $selected -or $selected.Version -lt [version]$minimumChezmoiVersion) {
+        throw "Chezmoi $minimumChezmoiVersion ou plus récent est requis. Relance avec -Verbose pour voir les exécutables vérifiés."
     }
+}
+
+$chezmoi = $selected.Path
+Write-Verbose "Exécutable chezmoi $($selected.Version) sélectionné '$chezmoi'."
+if ($selected.Portable) {
+    Add-UserToolPath (Split-Path -Parent $chezmoi)
 }
 
 Write-Host 'Inspection du dépôt local chezmoi'
@@ -231,4 +296,5 @@ if ($hasCheckout -and $hasConfig) {
     Invoke-Checked $chezmoi @('init', '--apply', '--promptDefaults', '--use-builtin-git=false', $repo)
 }
 
+Remove-OtherChezmoiInstallations $selected $installations
 Enable-GitHubSsh $chezmoi
