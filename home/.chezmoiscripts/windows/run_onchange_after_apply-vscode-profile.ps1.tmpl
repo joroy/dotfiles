@@ -1,4 +1,5 @@
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
 
 $code = (Get-Command code.cmd -CommandType Application -ErrorAction SilentlyContinue).Source
 if (-not $code) {
@@ -24,9 +25,24 @@ $extensions = @(
 {{- end }}
 )
 
-foreach ($extension in $extensions) {
-    & $code --force --install-extension $extension
-    if ($LASTEXITCODE -ne 0) {
-        throw "VS Code could not install ${extension} (exit code $LASTEXITCODE)."
+# Load the Windows certificate store in the Node.js process started by code.cmd.
+$previousSystemCa = $env:NODE_USE_SYSTEM_CA
+$env:NODE_USE_SYSTEM_CA = '1'
+try {
+    foreach ($extension in $extensions) {
+        $output = @(& $code --force --install-extension $extension 2>&1)
+        $exitCode = $LASTEXITCODE
+        $output | ForEach-Object { Write-Host $_ }
+        if ($exitCode -ne 0) {
+            $certificateError = 'self[- ]signed certificate|SELF_SIGNED_CERT_IN_CHAIN|' +
+                'unable to verify the first certificate|UNABLE_TO_VERIFY_LEAF_SIGNATURE|' +
+                'unable to get local issuer certificate|UNABLE_TO_GET_ISSUER_CERT_LOCALLY'
+            if (($output -join "`n") -match $certificateError) {
+                throw "VS Code could not verify the Marketplace certificate while installing ${extension}. Ask IT to verify the trusted root certificates in Windows or provide an approved CA bundle in PEM format for NODE_EXTRA_CA_CERTS."
+            }
+            throw "VS Code could not install ${extension} (exit code $exitCode)."
+        }
     }
+} finally {
+    $env:NODE_USE_SYSTEM_CA = $previousSystemCa
 }
