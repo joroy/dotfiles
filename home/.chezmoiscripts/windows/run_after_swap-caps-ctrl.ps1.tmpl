@@ -1,3 +1,4 @@
+{{ if eq (env "DOTFILES_AS_ADMIN") "1" -}}
 $ErrorActionPreference = 'Stop'
 
 $path = 'HKLM:\SYSTEM\CurrentControlSet\Control\Keyboard Layout'
@@ -65,3 +66,4 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 
 New-ItemProperty -LiteralPath $path -Name $name -PropertyType Binary -Value $updated -Force | Out-Null
 Write-Host 'Restart Windows to apply the Caps Lock and left Ctrl swap.'
+{{ end -}}

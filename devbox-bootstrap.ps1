@@ -1,7 +1,10 @@
 ﻿#Requires -Version 5.1
 
 [CmdletBinding()]
-param()
+param(
+    [Alias('as-admin')]
+    [switch]$AsAdmin
+)
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
@@ -285,15 +288,34 @@ $hasConfig = $configFile -and (Test-Path -LiteralPath $configFile -PathType Leaf
 Write-Verbose "Dépôt local '$workingTree' (.git présent $hasCheckout)."
 Write-Verbose "Fichier de configuration '$configFile' (présent $hasConfig)."
 
-if ($hasCheckout -and $hasConfig) {
-    Write-Host 'Application des dotfiles depuis le dépôt local'
-    Invoke-Checked $chezmoi @('apply')
-} elseif ($hasCheckout) {
-    Write-Host 'Initialisation de chezmoi depuis le dépôt local'
-    Invoke-Checked $chezmoi @('init', '--apply', '--promptDefaults')
-} else {
-    Write-Host "Clonage et application du dépôt $repo"
-    Invoke-Checked $chezmoi @('init', '--apply', '--promptDefaults', '--use-builtin-git=false', $repo)
+# Older clones still have an unconditional keyboard script.
+if ($hasCheckout -and -not $AsAdmin) {
+    $sourceDir = Invoke-Checked $chezmoi @('execute-template', '{{ .chezmoi.sourceDir }}')
+    $legacyKeyboardScript = Join-Path $sourceDir '.chezmoiscripts\windows\run_after_swap-caps-ctrl.ps1'
+    if (Test-Path -LiteralPath $legacyKeyboardScript -PathType Leaf) {
+        Write-Host 'Mise à jour du dépôt local pour rendre le remappage du clavier facultatif'
+        Invoke-Checked 'git.exe' @('-C', $workingTree, 'pull', '--no-rebase', '--ff-only')
+        if (Test-Path -LiteralPath $legacyKeyboardScript -PathType Leaf) {
+            throw "Le clone contient encore l'ancien script de remappage qui demande une élévation. Mets le dépôt local à jour, puis relance le bootstrap."
+        }
+    }
+}
+
+$previousAsAdmin = $env:DOTFILES_AS_ADMIN
+$env:DOTFILES_AS_ADMIN = if ($AsAdmin) { '1' } else { '0' }
+try {
+    if ($hasCheckout -and $hasConfig) {
+        Write-Host 'Application des dotfiles depuis le dépôt local'
+        Invoke-Checked $chezmoi @('apply')
+    } elseif ($hasCheckout) {
+        Write-Host 'Initialisation de chezmoi depuis le dépôt local'
+        Invoke-Checked $chezmoi @('init', '--apply', '--promptDefaults')
+    } else {
+        Write-Host "Clonage et application du dépôt $repo"
+        Invoke-Checked $chezmoi @('init', '--apply', '--promptDefaults', '--use-builtin-git=false', $repo)
+    }
+} finally {
+    $env:DOTFILES_AS_ADMIN = $previousAsAdmin
 }
 
 Remove-OtherChezmoiInstallations $selected $installations

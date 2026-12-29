@@ -27,6 +27,12 @@ Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/joroy/dotfi
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\devbox-bootstrap.ps1
 ```
 
+### Clavier · permuter Verr. Maj et Ctrl gauche
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\devbox-bootstrap.ps1 -as-admin
+```
+
 ## VS Code
 
 ### Sauvegarder
